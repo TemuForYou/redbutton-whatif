@@ -2,27 +2,46 @@
   "id": "ep00_test",
   "title": "렌더 테스트",
   "fps": 30,
-  "duration": 5.0,
+  "duration": 8.2,
+  "seed": 7,
   "voice": "ko-KR-SunHiNeural",
   "rate": "+4%",
   "lines": [
-    {"start": 0.3, "end": 2.4, "say": "블록 열두 개가 한꺼번에 떨어지면 어떻게 될까요?", "cap": "블록 12개가 떨어진다면?"},
-    {"start": 2.6, "end": 4.8, "say": "그리고 무언가가 나타났습니다.", "cap": "그리고 무언가가 나타났다"}
+    {"start": 0.3, "end": 4.85, "say": "블록 열두 개가 한꺼번에 떨어지면 어떻게 될까요?", "cap": "블록 12개가 떨어진다면?"},
+    {"start": 4.9, "end": 8.2, "say": "그리고 무언가가 나타났습니다.", "cap": "그리고 무언가가 나타났다"}
   ],
   "cards": [
-    {"start": 0.6, "end": 2.4, "big": "12개", "small": "떨어지는 블록"},
-    {"start": 3.0, "end": 4.8, "big": "5m", "small": "물음표 생명체 키"}
+    {"start": 0.6, "end": 4.4, "big": "12개", "small": "떨어지는 블록"},
+    {"start": 5.2, "end": 8.0, "big": "5m", "small": "물음표 생명체 키"}
   ],
   "badges": [
-    {"start": 0.0, "end": 5.0, "text": "렌더 테스트"}
+    {"start": 0.0, "end": 8.2, "text": "렌더 테스트"}
   ],
   "sfx": [
     {"t": 0.4, "kind": "whoosh"},
     {"t": 0.53, "kind": "thud"}, {"t": 0.66, "kind": "thud"}, {"t": 0.79, "kind": "thud"},
     {"t": 0.92, "kind": "thud"}, {"t": 1.05, "kind": "thud"}, {"t": 1.18, "kind": "thud"},
-    {"t": 2.5, "kind": "rumble"},
-    {"t": 3.4, "kind": "boom"}
+    {"t": 4.8, "kind": "rumble"},
+    {"t": 6.2, "kind": "boom"}
   ],
   "bgm": {"bpm": 96, "gain": 0.12},
-  "post": {"bloom": 0.18, "bloom_threshold": 0.78, "vignette": 0.16, "exposure": 1.0}
+  "post": {"bloom": 0.18, "bloom_threshold": 0.78, "vignette": 0.16, "exposure": 1.0},
+  "city": {
+    "road_y": -5.0,
+    "road_width": 7.0,
+    "sidewalk_z": 0.15,
+    "crosswalk_x": [-2.2, 2.2],
+    "window_lit_ratio": 0.15,
+    "window_emission": 0.6,
+    "lamp_emission": 0.0,
+    "sky_rgb": [170, 205, 240],
+    "sky_strength": 0.9,
+    "sun_energy": 3.2
+  },
+  "fall": {
+    "count": 12,
+    "mix": ["crate", "long_crate", "flat_box", "parcel", "drum"],
+    "cycle": false
+  },
+  "creature": {"rise_start": 4.8, "rise_end": 6.2, "height": 5.0}
 }

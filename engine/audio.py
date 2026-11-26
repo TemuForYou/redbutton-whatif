@@ -101,6 +101,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ep", required=True)
     ap.add_argument("--tts", action="store_true")
+    ap.add_argument("--strict", action="store_true", help="fail if the (TTS-adjusted) timeline runs past duration")
     ap.add_argument("--out", default=os.path.join(ROOT, "build", "audio.wav"))
     a = ap.parse_args()
     with open(os.path.join(ROOT, "episodes", a.ep + ".json"), encoding="utf-8") as f:
@@ -135,6 +136,12 @@ def main():
             add(voice, ln["start"], clip, 1.0)
         if shift > 0:
             print(f"[audio] WARNING timeline grew by {shift:.2f}s; fix the episode line times", flush=True)
+    last_end = max([ln["end"] for ln in lines] + [0.0])
+    if last_end > dur + 1e-6:
+        msg = f"[audio] timeline ends at {last_end:.3f}s > duration {dur:.3f}s"
+        if a.strict:
+            sys.exit(msg + " (--strict)")
+        print("[audio] WARNING " + msg + ", audio will be cut", flush=True)
     with open(os.path.join(ROOT, "build", "timeline.json"), "w", encoding="utf-8") as f:
         json.dump({"lines": lines}, f, ensure_ascii=False, indent=1)
 
