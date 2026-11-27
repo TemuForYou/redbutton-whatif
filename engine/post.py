@@ -160,13 +160,18 @@ def line_height(size):
     return b - t
 
 
-def sglyph(s, size, fill):
-    """tight RGBA image of a serif string (no stroke; the subtitle shadow is added as a silhouette)."""
+def sglyph(s, size, fill, shadow=None, shadow_fill=(0, 0, 0, 204)):
+    """tight RGBA image of a serif string. Optional HARD shadow (dx, dy) px, no blur, drawn first."""
     f = sfont(size)
     d = ImageDraw.Draw(Image.new("RGBA", (4, 4)))
     l, t, r, b = d.textbbox((0, 0), s, font=f)
-    im = Image.new("RGBA", (max(1, r - l), max(1, b - t)), (0, 0, 0, 0))
-    ImageDraw.Draw(im).text((-l, -t), s, font=f, fill=fill)
+    dx, dy = (shadow or (0, 0))
+    dx, dy = max(0, int(dx)), max(0, int(dy))
+    im = Image.new("RGBA", (max(1, r - l + dx), max(1, b - t + dy)), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(im)
+    if dx or dy:
+        dr.text((-l + dx, -t + dy), s, font=f, fill=shadow_fill)
+    dr.text((-l, -t), s, font=f, fill=fill)
     return im
 
 
@@ -386,24 +391,44 @@ def hud_beat(hud, t):
     return cur
 
 
+def split_value(v):
+    """'1,325km/h' -> ('1,325', 'km/h'): the trailing non-numeric part is the unit, set smaller (reference HUD)."""
+    i = len(v)
+    while i > 0 and not (v[i - 1].isdigit() or v[i - 1] in ",."):
+        i -= 1
+    return (v, "") if i == 0 else (v[:i], v[i:])
+
+
 def make_hud_left(beat, hud, k):
-    """left-top 2-tier block: dot 8 px + label 22 px (serif) above the big value 65 px serif in cream. No box."""
+    """left-top 2-tier block: dot 8 px + label 22 px above the big value 65 px serif in cream, unit 32 px.
+    Hard shadow (2,3) px so white type stays legible over the sky. No box. Fits hud.left.region_px = x0,y0,x1,y1."""
     L = hud.get("left", {})
     lab_px = L.get("label_px", 22)
     val_px = L.get("value_px", 65)
+    uni_px = L.get("unit_px", 32)
     dot = int(round(L.get("dot_px", 8) * k))
     gap_dot = int(round(10 * k))
     gap_v = int(round(14 * k))
-    lab = sglyph(beat.get("label", ""), lab_px * k, hexrgb(L.get("label_color", "#FFFFFF")))
-    val = sglyph(beat.get("value", ""), val_px * k, hexrgb(L.get("value_color", "#EDDEBA")))
-    w = max(dot + gap_dot + lab.width, val.width)
-    h = lab.height + gap_v + val.height
+    sh = tuple(L.get("shadow", (2, 3)))
+    shk = (int(round(sh[0] * k)), int(round(sh[1] * k))) if any(sh) else None
+    shf = hexrgb(L.get("shadow_hex", "#000000"), int(255 * L.get("shadow_alpha", 0.8)))
+    col = hexrgb(L.get("label_color", "#FFFFFF"))
+    vcol = hexrgb(L.get("value_color", "#EDDEBA"))
+    num, unit = split_value(beat.get("value", ""))
+    lab = sglyph(beat.get("label", ""), lab_px * k, col, shk, shf)
+    vn = sglyph(num, val_px * k, vcol, shk, shf)
+    vu = sglyph(unit, uni_px * k, vcol, shk, shf) if unit else None
+    vw = vn.width + ((int(4 * k) + vu.width) if vu else 0)
+    w = max(dot + gap_dot + lab.width, vw)
+    h = lab.height + gap_v + vn.height
     im = Image.new("RGBA", (max(1, w), max(1, h)), (0, 0, 0, 0))
     dot_cy = lab.height // 2
     ImageDraw.Draw(im).ellipse((0, dot_cy - dot // 2, dot - 1, dot_cy + dot // 2 - 1),
                                fill=hexrgb(L.get("dot_color", "#FFFFFF")))
     im.alpha_composite(lab, (dot + gap_dot, 0))
-    im.alpha_composite(val, (0, lab.height + gap_v))
+    im.alpha_composite(vn, (0, lab.height + gap_v))
+    if vu:                                       # unit sits on the number's baseline
+        im.alpha_composite(vu, (vn.width + int(4 * k), lab.height + gap_v + vn.height - vu.height))
     return im
 
 
@@ -488,6 +513,8 @@ def layout(spec, t, W, H):
             im = im.resize((max(1, int(im.width * pop)), max(1, int(im.height * pop))), Image.BICUBIC)
         out.append(("card", im, int(W / 2 - im.width / 2), int(card_y + (1 - pop) * 20 * k), a))
     lines = spec.get("timeline", {}).get("lines") or spec.get("lines", [])
+    if not spec.get("lines"):        # stale build/timeline.json from another episode must not leak captions
+        lines = []
     ef, xf = cap.get("enter_f", 6), cap.get("exit_f", 5)
     for ln in lines:
         if not ln.get("cap"):
@@ -524,9 +551,9 @@ def check_boxes(items, k, spec):
     for kind, im, x, y, a in items:
         bx = (x / k, y / k, (x + im.width) / k, (y + im.height) / k)
         if ref and kind == "hud_left":
-            rx, ry, rw, rh = hud.get("left", {}).get("region_px", [81, 77, 360, 422])
-            if bx[0] < rx - 0.5 or bx[1] < ry - 0.5 or bx[2] > rx + rw + 0.5 or bx[3] > ry + rh + 0.5:
-                probs.append(f"hud_left outside region {tuple(round(v) for v in bx)}")
+            rx, ry, rx1, ry1 = hud.get("left", {}).get("region_px", [81, 77, 360, 422])
+            if bx[0] < rx - 0.5 or bx[1] < ry - 0.5 or bx[2] > rx1 + 0.5 or bx[3] > ry1 + 0.5:
+                probs.append(f"hud_left outside region {tuple(round(v) for v in bx)} (x {rx}-{rx1} / y {ry}-{ry1})")
             continue
         if ref and kind == "hud_right":
             if bx[0] < 40 - 0.5 or bx[2] > 1040 + 0.5 or bx[1] < 30 - 0.5 or bx[3] > 200 + 0.5:
