@@ -33,6 +33,18 @@ GAP = 18
 _FC = {}
 WARN = []
 
+# Reference (hypothesis.kr) overlay: serif everywhere, no boxes. The runner only installs fonts-noto-cjk, so the
+# OFL Nanum Myeongjo files travel with the repo and are the first choice; Noto Serif CJK / distro Nanum follow.
+SERIF_CANDIDATES = [
+    os.path.join(ROOT, "assets", "fonts", "NanumMyeongjo-Bold.ttf"),
+    os.path.join(ROOT, "assets", "fonts", "NanumMyeongjo-Regular.ttf"),
+    "/usr/share/fonts/opentype/noto/NotoSerifCJK-Bold.ttc",
+    "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc",
+    "/usr/share/fonts/truetype/nanum/NanumMyeongjoBold.ttf",
+    "/usr/share/fonts/truetype/nanum/NanumMyeongjo.ttf",
+]
+_SERC = {}
+
 
 def warn(msg):
     if msg not in WARN:
@@ -57,6 +69,27 @@ def font(size):
         idx = 1 if p.endswith(".ttc") else 0      # ttc index 1 = KR
         _FC[size] = ImageFont.truetype(p, size, index=idx)
     return _FC[size]
+
+
+def serif_path():
+    for p in SERIF_CANDIDATES:
+        if os.path.exists(p):
+            return p
+    hits = glob.glob("/usr/share/fonts/**/NotoSerifCJK*Bold*.tt[cf]", recursive=True) + \
+        glob.glob("/usr/share/fonts/**/NanumMyeongjo*.tt[cf]", recursive=True)
+    if hits:
+        return hits[0]
+    warn("serif font not found (assets/fonts/NanumMyeongjo-*.ttf); falling back to the sans face")
+    return font_path()
+
+
+def sfont(size):
+    size = max(8, int(round(size)))
+    if size not in _SERC:
+        p = serif_path()
+        idx = 1 if p.endswith(".ttc") else 0      # ttc index 1 = KR
+        _SERC[size] = ImageFont.truetype(p, size, index=idx)
+    return _SERC[size]
 
 
 def hexrgb(h, a=255):
@@ -125,6 +158,60 @@ def line_height(size):
     d = ImageDraw.Draw(Image.new("RGBA", (4, 4)))
     l, t, r, b = d.textbbox((0, 0), "가나다Ag", font=font(size))
     return b - t
+
+
+def sglyph(s, size, fill):
+    """tight RGBA image of a serif string (no stroke; the subtitle shadow is added as a silhouette)."""
+    f = sfont(size)
+    d = ImageDraw.Draw(Image.new("RGBA", (4, 4)))
+    l, t, r, b = d.textbbox((0, 0), s, font=f)
+    im = Image.new("RGBA", (max(1, r - l), max(1, b - t)), (0, 0, 0, 0))
+    ImageDraw.Draw(im).text((-l, -t), s, font=f, fill=fill)
+    return im
+
+
+def stext_w(s, size):
+    d = ImageDraw.Draw(Image.new("RGBA", (4, 4)))
+    l, t, r, b = d.textbbox((0, 0), s, font=sfont(size))
+    return r - l
+
+
+def swrap(s, size, maxw):
+    """greedy wrap at spaces, dropping the space; a word wider than maxw goes on its own line."""
+    out = []
+    for para in s.split("\n"):
+        cur = ""
+        for word in para.split(" "):
+            cand = (cur + " " + word).strip()
+            if not cur or stext_w(cand, size) <= maxw:
+                cur = cand
+            else:
+                out.append(cur)
+                cur = word
+        out.append(cur)
+    return [ln for ln in out if ln]
+
+
+def serif_block(lines, size, color=(255, 255, 255, 255), shadow=(2, 3), gap_ratio=0.30):
+    """centred lines in one RGBA block with a HARD shadow (offset, blur 0): the alpha silhouette is stamped first."""
+    ims = [sglyph(ln, size, (255, 255, 255, 255)) for ln in lines]
+    lh = max(i.height for i in ims)
+    gap = int(round(size * gap_ratio))
+    w = max(i.width for i in ims)
+    h = lh + (len(ims) - 1) * (lh + gap)
+    body = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    for n, i in enumerate(ims):
+        body.alpha_composite(i, ((w - i.width) // 2, n * (lh + gap) + (lh - i.height)))
+    sx, sy = int(shadow[0]) if shadow else 0, int(shadow[1]) if shadow else 0
+    out = Image.new("RGBA", (w + max(0, sx), h + max(0, sy)), (0, 0, 0, 0))
+    if sx or sy:                                     # hard shadow: same alpha, black, no blur
+        sh = Image.new("RGBA", body.size, (0, 0, 0, 255))
+        sh.putalpha(body.getchannel("A"))
+        out.alpha_composite(sh, (max(0, sx), max(0, sy)))
+    col = Image.new("RGBA", body.size, tuple(color))
+    col.putalpha(body.getchannel("A"))
+    out.alpha_composite(col, (0, 0))
+    return out
 
 
 def tabular(s, size, fill, k):
@@ -289,6 +376,63 @@ def make_caption(s, cap, k):
     return im
 
 
+# ---------------------------------------------------------------- reference HUD (label / value / elapsed)
+def hud_beat(hud, t):
+    """the beat whose start is the latest one at or before t (a flash frame belongs to the NEW beat)."""
+    cur = None
+    for b in hud.get("beats", []):
+        if t >= float(b.get("start", 0.0)) - 1e-9:
+            cur = b
+    return cur
+
+
+def make_hud_left(beat, hud, k):
+    """left-top 2-tier block: dot 8 px + label 22 px (serif) above the big value 65 px serif in cream. No box."""
+    L = hud.get("left", {})
+    lab_px = L.get("label_px", 22)
+    val_px = L.get("value_px", 65)
+    dot = int(round(L.get("dot_px", 8) * k))
+    gap_dot = int(round(10 * k))
+    gap_v = int(round(14 * k))
+    lab = sglyph(beat.get("label", ""), lab_px * k, hexrgb(L.get("label_color", "#FFFFFF")))
+    val = sglyph(beat.get("value", ""), val_px * k, hexrgb(L.get("value_color", "#EDDEBA")))
+    w = max(dot + gap_dot + lab.width, val.width)
+    h = lab.height + gap_v + val.height
+    im = Image.new("RGBA", (max(1, w), max(1, h)), (0, 0, 0, 0))
+    dot_cy = lab.height // 2
+    ImageDraw.Draw(im).ellipse((0, dot_cy - dot // 2, dot - 1, dot_cy + dot // 2 - 1),
+                               fill=hexrgb(L.get("dot_color", "#FFFFFF")))
+    im.alpha_composite(lab, (dot + gap_dot, 0))
+    im.alpha_composite(val, (0, lab.height + gap_v))
+    return im
+
+
+def make_hud_right(hud, t, total, k):
+    """top-right elapsed: `경과 mm:ss / mm:ss` at 15 px, right edge inset by margin_px."""
+    R = hud.get("right", {})
+    fmt = R.get("format", "경과 {elapsed} / {total}")
+    mmss = lambda s: f"{int(s) // 60:02d}:{int(s) % 60:02d}"
+    s = fmt.format(elapsed=mmss(max(0.0, t)), total=mmss(total))
+    return sglyph(s, R.get("font_px", 15) * k, hexrgb(R.get("color", "#FFFFFF")))
+
+
+def make_subtitle(s, cap, k):
+    """box-less serif subtitle: 51 px white, hard shadow (2,3) px, <= max_width 793 px, block centred in the band."""
+    size = cap.get("size", 51)
+    maxw = cap.get("max_width", 793)
+    lines = swrap(s, size * k, maxw * k)
+    if len(lines) > cap.get("max_lines", 3):
+        warn(f"subtitle over {cap.get('max_lines', 3)} lines: {s}")
+    for ln in lines:
+        if stext_w(ln, size * k) > maxw * k + 0.5:
+            warn(f"subtitle line wider than {maxw:.0f} px: {ln}")
+    im = serif_block(lines, size * k, (255, 255, 255, 255),
+                     tuple(int(round(v * k)) for v in cap.get("shadow", (2, 3))))
+    band = cap.get("band", [cap.get("y", 970), cap.get("y_max", 1245)])
+    y = (band[0] + band[1]) / 2.0 * k - im.height / 2.0
+    return im, y
+
+
 _CACHE = {}
 
 
@@ -315,7 +459,16 @@ def layout(spec, t, W, H):
             out.append(("badge", im, int(SAFE[0] * k), int(SAFE[1] * k), a))
     hud = spec.get("hud")
     hud_h = 0
-    if hud and hud.get("items"):
+    if hud and hud.get("mode") == "ref":
+        beat = hud_beat(hud, t)
+        if beat is not None:
+            L, R = hud.get("left", {}), hud.get("right", {})
+            left = make_hud_left(beat, hud, k)
+            out.append(("hud_left", left, int(L.get("x", 81) * k), int(L.get("y", 77) * k), 1.0))
+            right = make_hud_right(hud, t, spec["duration"], k)
+            out.append(("hud_right", right, int(W - right.width - R.get("margin_px", 60) * k),
+                        int(R.get("y", 77) * k), 1.0))
+    elif hud and hud.get("items"):
         im = make_hud(hud, t, fps, k)
         x = (badge_right + GAP * k) if badge_right is not None else hud.get("x", SAFE[0]) * k
         if x + im.width > SAFE[2] * k:                                    # no room: second row under the badge
@@ -347,6 +500,10 @@ def layout(spec, t, W, H):
         fin = (t - st) * fps / ef
         fout = (en - t) * fps / xf
         a = min(ease_out(fin), min(1.0, fout))
+        if cap.get("font") == "serif" or cap.get("box_opacity", 1) == 0:      # reference mode: no box, serif, hard shadow
+            im, y = cached(("sub", ln["cap"], W), lambda: make_subtitle(ln["cap"], cap, k))
+            out.append(("caption", im, int(W / 2 - im.width / 2), int(y), a))
+            continue
         slide = (1 - ease_out(fin)) * 14 * k
         im = cached(("cap", ln["cap"], W), lambda: make_caption(ln["cap"], cap, k))
         y = cap.get("y", 970) * k + slide
@@ -355,11 +512,32 @@ def layout(spec, t, W, H):
 
 
 def check_boxes(items, k, spec):
-    """safe zone, caption floor, 18 px gaps between slots. Returns list of problems (1080-space)."""
+    """safe zone, caption floor, 18 px gaps between slots. Returns list of problems (1080-space).
+    In reference mode (`hud.mode == "ref"`) the HUD sits above the platform safe zone by design, so its own
+    region is checked instead: left block inside region_px (x, y, w, h), right elapsed inside X 40-1040 / Y 30-200,
+    and the box-less subtitle inside the caption band and 793 px."""
     cap = spec.get("caption", {})
+    hud = spec.get("hud") or {}
+    ref = hud.get("mode") == "ref"
+    band = cap.get("band") or [cap.get("y", 970), cap.get("y_max", 1245)]
     probs, boxes = [], []
     for kind, im, x, y, a in items:
         bx = (x / k, y / k, (x + im.width) / k, (y + im.height) / k)
+        if ref and kind == "hud_left":
+            rx, ry, rw, rh = hud.get("left", {}).get("region_px", [81, 77, 360, 422])
+            if bx[0] < rx - 0.5 or bx[1] < ry - 0.5 or bx[2] > rx + rw + 0.5 or bx[3] > ry + rh + 0.5:
+                probs.append(f"hud_left outside region {tuple(round(v) for v in bx)}")
+            continue
+        if ref and kind == "hud_right":
+            if bx[0] < 40 - 0.5 or bx[2] > 1040 + 0.5 or bx[1] < 30 - 0.5 or bx[3] > 200 + 0.5:
+                probs.append(f"hud_right outside X 40-1040 / Y 30-200 {tuple(round(v) for v in bx)}")
+            continue
+        if ref and kind == "caption":
+            if bx[1] < band[0] - 0.5 or bx[3] > band[1] + 0.5 \
+                    or bx[2] - bx[0] > cap.get("max_width", 793) + 0.5 \
+                    or bx[0] < 90 - 0.5 or bx[2] > 990 + 0.5:
+                probs.append(f"subtitle outside band {tuple(round(v) for v in bx)} / Y {band[0]}-{band[1]}")
+            continue
         boxes.append((kind, bx))
         if bx[0] < SAFE[0] - 0.5 or bx[2] > SAFE[2] + 0.5 or bx[1] < SAFE[1] - 0.5 or bx[3] > SAFE[3] + 0.5:
             probs.append(f"{kind} outside safe zone {tuple(round(v) for v in bx)}")
@@ -386,6 +564,39 @@ def overlay(img, spec, t):
     out = img.convert("RGBA")
     out.alpha_composite(lay)
     return out.convert("RGB")
+
+
+# ---------------------------------------------------------------- flash (1-frame white transition)
+def flash_frames(spec):
+    """frame numbers that get the flash: `at_sec` -> 1 + round(sec * fps) (3.5 s @30 = frame 106).
+    `frames` is the flash LENGTH in frames (reference: exactly 1 = 33 ms)."""
+    fl = spec.get("flash") or {}
+    fps = spec.get("fps", 30)
+    n = max(1, int(fl.get("frames", 1)))
+    out = set()
+    for sec in fl.get("at_sec", []):
+        f0 = 1 + int(round(float(sec) * fps))
+        out.update(range(f0, f0 + n))
+    return out
+
+
+def apply_flash(img, spec, fn, frames=None):
+    """blend the WHOLE composed frame (world + HUD + subtitle) towards white so the mean Rec.709 luma is
+    exactly `target_luma` (reference: 210). Uniform blend keeps hue/luma linear, so the result is exact."""
+    fl = spec.get("flash") or {}
+    frames = flash_frames(spec) if frames is None else frames
+    if fn not in frames:
+        return img
+    target = min(1.0, max(0.0, float(fl.get("target_luma", 210)) / 255.0))
+    col = np.array(hexrgb(fl.get("color", "#FFFFFF"))[:3], np.float32) / 255.0
+    a = np.asarray(img, np.float32) / 255.0
+    w = np.array([0.2126, 0.7152, 0.0722], np.float32)
+    y = float((a @ w).mean())
+    tc = float(col @ w)
+    alpha = 1.0 if y >= target or tc <= y else (target - y) / (tc - y)
+    out = a * (1.0 - alpha) + col[None, None, :] * alpha
+    print(f"[post] flash frame {fn}: luma {y * 255:.1f} -> {(out @ w).mean() * 255:.1f} (alpha {alpha:.3f})", flush=True)
+    return Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8))
 
 
 def load_spec(ep):
@@ -423,12 +634,17 @@ def main():
         sys.exit(1 if bad else 0)
     cfg = spec.get("post", {})
     look = spec.get("look", {})
+    fl_frames = flash_frames(spec)
+    if fl_frames:
+        print(f"[post] flash frames {sorted(fl_frames)} ({len(fl_frames)} frame each, target luma "
+              f"{(spec.get('flash') or {}).get('target_luma', 210)})", flush=True)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
 
     def frame(fn):
         p = os.path.join(a.frames, f"f_{fn:04d}.png")
         img = Image.open(p).convert("RGB")
-        return overlay(post_fx(img, cfg, look), spec, (fn - 1) / fps)
+        img = overlay(post_fx(img, cfg, look), spec, (fn - 1) / fps)
+        return apply_flash(img, spec, fn, fl_frames)
 
     if a.out.endswith(".png"):
         frame(a.start).save(a.out)
@@ -440,7 +656,9 @@ def main():
     p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
                           "-s", f"{W}x{H}", "-r", str(fps), "-i", "-",
                           "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
-                          "-g", str(fps), "-r", str(fps), tmp], stdin=subprocess.PIPE)
+                          # -bf 0: no B-frames. A 1-frame white flash is exactly what B-frame reordering + bidirectional
+                          # prediction smears away; with no B-frames every frame is coded I/P and the flash goes out whole.
+                          "-g", str(fps), "-bf", "0", "-r", str(fps), tmp], stdin=subprocess.PIPE)
     p.stdin.write(first.tobytes())
     for fn in range(a.start + 1, a.end + 1):
         p.stdin.write(frame(fn).tobytes())
