@@ -177,3 +177,123 @@ def _icosphere(sub):
         f = nf
     _ICO[sub] = (v, [list(x) for x in f])
     return _ICO[sub]
+
+
+# =============================================================== camera math (pure python, shared by kit + tools)
+class View:
+    """Camera model that matches kit.camera(): TRACK_TO target, up = world Z.
+    ORTHO: scale = ortho_scale = vertical world length on a portrait frame (Blender sensor_fit AUTO uses the larger side).
+    Screen coords returned as (sx, sy) in 0..1, sx from left, sy from TOP (same as image rows).
+    """
+
+    def __init__(self, azimuth, elev, target, scale=14.5, aspect=1080 / 1920, ortho=True, lens=50.0, dist=60.0):
+        self.az, self.el = azimuth, elev
+        self.t = tuple(target)
+        self.scale, self.aspect, self.ortho, self.lens, self.dist = scale, aspect, ortho, lens, dist
+        a, e = math.radians(azimuth), math.radians(elev)
+        ca, sa, ce, se = math.cos(a), math.sin(a), math.cos(e), math.sin(e)
+        self.f = (-ce * sa, ce * ca, -se)          # forward
+        self.r = (ca, sa, 0.0)                     # screen right
+        self.u = (-sa * se, ca * se, ce)           # screen up
+        self.eye = (self.t[0] + dist * ce * sa, self.t[1] - dist * ce * ca, self.t[2] + dist * se)
+
+    def uv(self, p):
+        """world -> (u, v, depth) in meters relative to the target (u right, v up)."""
+        d = (p[0] - self.t[0], p[1] - self.t[1], p[2] - self.t[2])
+        return (d[0] * self.r[0] + d[1] * self.r[1],
+                d[0] * self.u[0] + d[1] * self.u[1] + d[2] * self.u[2],
+                d[0] * self.f[0] + d[1] * self.f[1] + d[2] * self.f[2] + self.dist)
+
+    def project(self, p):
+        u, v, z = self.uv(p)
+        if self.ortho:
+            h = self.scale
+        else:                                      # 36 mm sensor on the larger (vertical) side
+            h = max(z, 1e-3) * 36.0 / self.lens
+        return 0.5 + u / (h * self.aspect), 0.5 - v / h
+
+    def ground(self, sx, sy, z=0.0):
+        """screen point -> world point on the horizontal plane at height z (ORTHO only)."""
+        u = (sx - 0.5) * self.scale * self.aspect
+        v = (0.5 - sy) * self.scale
+        # p = t + u*r + v*u_vec + s*f ; solve p.z = z
+        base = [self.t[i] + u * self.r[i] + v * self.u[i] for i in range(3)]
+        s = (z - base[2]) / self.f[2]
+        return (base[0] + s * self.f[0], base[1] + s * self.f[1], z)
+
+    def x_at(self, sx, y):
+        """world x where screen column sx crosses the street line y = const (any height: u ignores z)."""
+        u = (sx - 0.5) * self.scale * self.aspect
+        return self.t[0] + (u - (y - self.t[1]) * self.r[1]) / self.r[0]
+
+    def behind(self, sx, sy, depth):
+        """screen point -> world point `depth` meters further along the view than the target plane."""
+        u = (sx - 0.5) * self.scale * self.aspect
+        v = (0.5 - sy) * self.scale
+        return tuple(self.t[i] + u * self.r[i] + v * self.u[i] + depth * self.f[i] for i in range(3))
+
+
+def box_extent(view, x0, x1, y0, y1, z0, z1):
+    """screen bbox (sx0, sy0, sx1, sy1) of an axis-aligned box."""
+    pts = [view.project((x, y, z)) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def column_span(view, boxes, sx=0.5, step=0.05):
+    """highest screen point (min sy) and lowest ground point (max sy) of `boxes` crossing screen column sx.
+    boxes: (x0, x1, y0, y1, z0, z1). Samples the top face and the front bottom edge. Returns (sy_top, sy_ground) or None."""
+    top, gnd = None, None
+    for x0, x1, y0, y1, z0, z1 in boxes:
+        nx = max(2, int((x1 - x0) / step))
+        ny = max(2, int((y1 - y0) / step))
+        for i in range(nx + 1):
+            x = x0 + (x1 - x0) * i / nx
+            for j in range(ny + 1):
+                y = y0 + (y1 - y0) * j / ny
+                px, py = view.project((x, y, z1))
+                if abs(px - sx) < 0.004:
+                    top = py if top is None else min(top, py)
+            px, py = view.project((x, y0, z0))
+            if abs(px - sx) < 0.004:
+                gnd = py if gnd is None else max(gnd, py)
+    if top is None or gnd is None:
+        return None
+    return top, gnd
+
+
+def fit_ortho(azimuth, elev, boxes, building_pct=0.62, sky_pct=0.165, anchor=(0.0, 0.0), aspect=1080 / 1920,
+              cols=(0.3, 0.5, 0.7), ground_cols=None, ground_rule="mean"):
+    """ORTHO35 framing (master §8-2): choose ortho_scale and target_z so that the front-row buildings fill
+    `building_pct` of the frame height and the band above them is `sky_pct`, measured as the mean over screen
+    columns `cols` (the 40 deg view makes the street a diagonal, so one column alone swings with the seed).
+    The centre column passes through `anchor` (world x, y). Solved exactly: ortho projection is linear.
+    ground_cols/ground_rule="max": the facade foot is measured on these columns and the LOWEST one (largest sy)
+    is used, so the foot line stays above a screen row on every one of them (e.g. the caption top)."""
+    S0 = 60.0
+    v0 = View(azimuth, elev, (anchor[0], anchor[1], 0.0), S0, aspect)
+    scale = 25.0
+    for _ in range(4):                       # columns depend on the scale; converges in 2-3 passes
+        tops, gnds = [], []
+        for c in cols:
+            sx = 0.5 + (c - 0.5) * scale / S0
+            span = column_span(v0, boxes, sx, 0.05)
+            if span:
+                tops.append((0.5 - span[0]) * S0)
+                gnds.append((0.5 - span[1]) * S0)
+        if not tops:
+            raise ValueError("no front-row building crosses the framing columns")
+        top_v, gnd_v = sum(tops) / len(tops), sum(gnds) / len(gnds)
+        if ground_cols:
+            g2 = []
+            for c in ground_cols:
+                span = column_span(v0, boxes, 0.5 + (c - 0.5) * scale / S0, 0.05)
+                if span:
+                    g2.append((0.5 - span[1]) * S0)
+            if g2:
+                gnd_v = min(g2) if ground_rule == "max" else sum(g2) / len(g2)
+        scale = (top_v - gnd_v) / building_pct
+    # want top at screen sy = sky_pct  ->  v_top - v_c = (0.5 - sky_pct) * scale
+    v_c = top_v - (0.5 - sky_pct) * scale
+    tz = v_c / math.cos(math.radians(elev))              # move target straight up: v changes by dz*cos(e)
+    return scale, (anchor[0], anchor[1], tz)

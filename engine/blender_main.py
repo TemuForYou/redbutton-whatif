@@ -43,7 +43,10 @@ def main():
     mod = importlib.import_module("episodes." + a.ep)
     mod.build(K, spec)
     K.render_settings(a.w, a.h, spec.get("fps", 30), a.start, a.end, a.out, a.samples, a.bounces)
-    print(f"[rb] build {time.time() - t0:.1f}s, {K.stats_line()}", flush=True)
+    for line in K.LOG:
+        print(line, flush=True)
+    ncol, _ = K.palette_report()
+    print(f"[rb] build {time.time() - t0:.1f}s, {K.stats_line()} colours={ncol}", flush=True)
     limits = spec.get("limits", {"objects": 1500, "tris": 300000})
     if len(bpy.data.objects) > limits["objects"] or K.STATS["tris"] > limits["tris"]:
         print(f"[rb] WARNING over budget: {K.stats_line()} limits={limits}", flush=True)

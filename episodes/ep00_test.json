@@ -1,47 +1,444 @@
 {
-  "id": "ep00_test",
-  "title": "렌더 테스트",
-  "fps": 30,
-  "duration": 8.2,
-  "seed": 7,
-  "voice": "ko-KR-SunHiNeural",
-  "rate": "+4%",
-  "lines": [
-    {"start": 0.3, "end": 4.85, "say": "블록 열두 개가 한꺼번에 떨어지면 어떻게 될까요?", "cap": "블록 12개가 떨어진다면?"},
-    {"start": 4.9, "end": 8.2, "say": "그리고 무언가가 나타났습니다.", "cap": "그리고 무언가가 나타났다"}
+ "id": "ep00_test",
+ "title": "렌더 테스트",
+ "fps": 30,
+ "duration": 8.2,
+ "seed": 7,
+ "voice": "ko-KR-SunHiNeural",
+ "rate": "+4%",
+ "look": {
+  "time_of_day": "day",
+  "palette": "KR_DAY_01",
+  "palette_hex": [
+   "#EDE4CD",
+   "#BD6B51",
+   "#587A67",
+   "#9FC8CB",
+   "#6B5051",
+   "#E1B86E"
   ],
-  "cards": [
-    {"start": 0.6, "end": 4.4, "big": "12개", "small": "떨어지는 블록"},
-    {"start": 5.2, "end": 8.0, "big": "5m", "small": "물음표 생명체 키"}
+  "accent_hex": "#E1B86E",
+  "accent_budget": 2,
+  "value_layers": [
+   35,
+   55,
+   70
   ],
-  "badges": [
-    {"start": 0.0, "end": 8.2, "text": "렌더 테스트"}
+  "shadow_ratio": 0.62,
+  "fog_pct": [
+   5,
+   10
   ],
-  "sfx": [
-    {"t": 0.4, "kind": "whoosh"},
-    {"t": 0.53, "kind": "thud"}, {"t": 0.66, "kind": "thud"}, {"t": 0.79, "kind": "thud"},
-    {"t": 0.92, "kind": "thud"}, {"t": 1.05, "kind": "thud"}, {"t": 1.18, "kind": "thud"},
-    {"t": 4.8, "kind": "rumble"},
-    {"t": 6.2, "kind": "boom"}
+  "fog_hex": "#DCE3E2",
+  "vegetation": [
+   "#7A8459",
+   "#93A08A",
+   "#5A6A4E"
   ],
-  "bgm": {"bpm": 96, "gain": 0.12},
-  "post": {"bloom": 0.18, "bloom_threshold": 0.78, "vignette": 0.16, "exposure": 1.0},
-  "city": {
-    "road_y": -5.0,
-    "road_width": 7.0,
-    "sidewalk_z": 0.15,
-    "crosswalk_x": [-2.2, 2.2],
-    "window_lit_ratio": 0.15,
-    "window_emission": 0.6,
-    "lamp_emission": 0.0,
-    "sky_rgb": [170, 205, 240],
-    "sky_strength": 0.9,
-    "sun_energy": 3.2
+  "sky": [
+   "#8FB4C9",
+   "#B9D0D8",
+   "#E6E2D2"
+  ],
+  "clouds": 4,
+  "crowd_colors": 3,
+  "agx": true
+ },
+ "camera": {
+  "preset": "ORTHO35",
+  "azimuth": 40,
+  "elev": 35,
+  "ortho_scale": "fit",
+  "fit": true,
+  "clip": [
+   0.1,
+   200
+  ],
+  "dist": 80,
+  "shot_move_deg": [
+   3,
+   7
+  ],
+  "orbit_deg": 4,
+  "push_pct": 3,
+  "reveal_zoom_pct": -6,
+  "cut_variation": {
+   "ortho_scale_pct": 5,
+   "azimuth": 8,
+   "target_z": 0.5
+  }
+ },
+ "camera_alt": {
+  "preset": "PERSP24",
+  "azimuth": 45,
+  "elev": 24,
+  "dist": 21.6,
+  "lens": 50,
+  "target": [
+   0,
+   0,
+   2.0
+  ]
+ },
+ "framing": {
+  "building_pct": [
+   55,
+   70
+  ],
+  "sky_pct": [
+   15,
+   18
+  ],
+  "building_goal": 0.6,
+  "sky_goal": 0.17,
+  "front_row_floors": [
+   2,
+   5
+  ],
+  "front_row_y": 12.0,
+  "front_row_depth": [
+   5,
+   7
+  ],
+  "far_gap_p": 0.25,
+  "far_top_sy": [
+   0.06,
+   0.11
+  ],
+  "event_anchor": [
+   0.0,
+   8.0
+  ],
+  "fit_cols": [
+   0.1,
+   0.3,
+   0.5,
+   0.7,
+   0.9
+  ],
+  "set_front_y": 0.5,
+  "preset": "master",
+  "ground_back_margin": 0.5
+ },
+ "windows": {
+  "lit_ratio": 0.15,
+  "types": [
+   "dark",
+   "mid",
+   "warm"
+  ],
+  "emission_max": 1.2,
+  "variants": [
+   "blind",
+   "curtain",
+   "frame",
+   "sill"
+  ],
+  "variant_p": {
+   "blind": 0.25,
+   "curtain": 0.2
   },
+  "warm_kelvin": 3200
+ },
+ "lines": [
+  {
+   "start": 0.3,
+   "end": 4.85,
+   "say": "블록 열두 개가 한꺼번에 떨어지면 어떻게 될까요?",
+   "cap": "블록 12개가 떨어진다면?"
+  },
+  {
+   "start": 4.9,
+   "end": 8.2,
+   "say": "그리고 무언가가 나타났습니다.",
+   "cap": "그리고 무언가가 나타났다"
+  }
+ ],
+ "cards": [
+  {
+   "start": 0.6,
+   "end": 2.8,
+   "big": "12개",
+   "small": "떨어지는 블록"
+  },
+  {
+   "start": 5.2,
+   "end": 7.4,
+   "big": "5m",
+   "small": "물음표 생명체 키"
+  }
+ ],
+ "badges": [
+  {
+   "start": 0.0,
+   "end": 8.2,
+   "text": "렌더 테스트"
+  }
+ ],
+ "hud": {
+  "x": 90,
+  "y": 270,
+  "size": 48,
+  "label_size": 30,
+  "count_frames": 8,
+  "items": [
+   {
+    "label": "낙하",
+    "from": 0,
+    "to": 12,
+    "unit": "/12",
+    "times": [
+     0.4,
+     0.53,
+     0.66,
+     0.79,
+     0.92,
+     1.05,
+     1.18,
+     1.31,
+     1.44,
+     1.57,
+     1.7,
+     1.83
+    ]
+   },
+   {
+    "label": "키",
+    "from": 0,
+    "to": 5,
+    "unit": "m",
+    "times": [
+     4.8,
+     6.2
+    ]
+   }
+  ]
+ },
+ "caption": {
+  "size": 56,
+  "max_chars": 16,
+  "max_lines": 2,
+  "max_width": 760,
+  "pad": 18,
+  "outline": 3,
+  "outline_hex": "#17202A",
+  "box_hex": "#131922",
+  "box_alpha": 0.82,
+  "radius": 20,
+  "y": 970,
+  "y_max": 1245,
+  "enter_f": 6,
+  "exit_f": 5,
+  "min_sec": 1.5
+ },
+ "sfx": [
+  {
+   "t": 0.3,
+   "kind": "whoosh",
+   "gain": 0.6
+  },
+  {
+   "t": 0.4,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 0.53,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 0.66,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 0.79,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 0.92,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 1.05,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 1.18,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 1.31,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 1.44,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 1.57,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 1.7,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 1.83,
+   "kind": "thud",
+   "gain": 0.55
+  },
+  {
+   "t": 4.8,
+   "kind": "rumble",
+   "gain": 0.6
+  },
+  {
+   "t": 6.2,
+   "kind": "boom",
+   "gain": 0.7
+  }
+ ],
+ "bgm": {
+  "bpm": 96,
+  "gain": 0.12
+ },
+ "audio": {
+  "lufs": [
+   -16,
+   -14
+  ],
+  "true_peak": -1.0,
+  "bgm_below_db": [
+   -22,
+   -15
+  ],
+  "sync_frames": 2
+ },
+ "post": {
+  "bloom": 0.16,
+  "bloom_threshold": 0.78,
+  "vignette": 0.16,
+  "exposure": 1.0,
+  "fog": true,
+  "fog_band": 0.4
+ },
+ "city": {
+  "road_y": 5.5,
+  "road_width": 7.0,
+  "sidewalk_z": 0.15,
+  "crosswalk_x": [
+   -2.2,
+   2.2
+  ],
+  "window_lit_ratio": 0.15,
+  "window_emission": 1.0,
+  "lamp_emission": 0.0,
+  "sky_rgb": [
+   198,
+   205,
+   212
+  ],
+  "sky_strength": 0.75,
+  "sun_energy": 4.2,
+  "sun_alt_deg": 52,
+  "sun_az_deg": -25,
+  "sun_angle_deg": 10,
+  "plinth_depth": 0.2
+ },
+ "crowd": {
+  "count": 10,
+  "height": 1.7,
+  "x": [
+   -7,
+   7
+  ],
+  "y": [
+   2.5,
+   6.5
+  ],
+  "screen_y": [
+   0.7,
+   0.97
+  ],
+  "colors": 3,
+  "look_up_ratio": 0.4,
+  "spacing": 0.75,
+  "screen_x": [
+   0.12,
+   0.72
+  ]
+ },
+ "fall": {
+  "count": 12,
+  "mix": [
+   "crate",
+   "long_crate",
+   "flat_box",
+   "parcel",
+   "drum"
+  ],
+  "cycle": false,
+  "land_y": [
+   6.6,
+   7.6,
+   8.4
+  ],
+  "screen_x": [
+   0.1,
+   0.9
+  ],
+  "per_row": 9,
+  "accent_index": 5,
+  "accent_full": true,
+  "check_frame": 40,
+  "check_band_sy": [
+   0.26,
+   0.47
+  ]
+ },
+ "motion": {
   "fall": {
-    "count": 12,
-    "mix": ["crate", "long_crate", "flat_box", "parcel", "drum"],
-    "cycle": false
+   "t_land0": 0.4,
+   "t_land_step": 0.13,
+   "h0": 36.0,
+   "ease": "accel",
+   "stretch": [
+    1.08,
+    1.2
+   ],
+   "squash": 0.9,
+   "bounce": 0.2,
+   "damping": 0.35,
+   "contact_shadow": true,
+   "spin_deg_per_s": [
+    -12,
+    12
+   ]
   },
-  "creature": {"rise_start": 4.8, "rise_end": 6.2, "height": 5.0}
+  "creature": {
+   "rise_start": 4.8,
+   "rise_end": 6.2,
+   "height": 5.0,
+   "overshoot": 0.2,
+   "screen_x": 0.7,
+   "top_sy": 0.66,
+   "y": 8.0
+  }
+ },
+ "limits": {
+  "objects": 1500,
+  "tris": 300000,
+  "tris_target": 150000,
+  "materials": 120
+ }
 }
