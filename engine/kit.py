@@ -979,6 +979,9 @@ def crowd(rnd, name, count, cfg=None, keep_out=(), view=None, face_to=None, avoi
             return False
         if any((x - px) ** 2 + (y - py) ** 2 < spacing ** 2 for px, py in spots):
             return False
+        if view is not None and cfg.get("min_dist"):
+            if (x - view.eye[0]) ** 2 + (y - view.eye[1]) ** 2 < float(cfg["min_dist"]) ** 2:
+                return False
         if view is not None:
             fx, fy = view.project((x, y, zf(y)))
             hx, hy = view.project((x, y, zf(y) + h))
@@ -1493,56 +1496,55 @@ def stats_line():
 
 # =============================================================== landmark: Gwanghwamun (0단계 C안)
 def gwanghwamun(rnd, name, x, y, z=0.0, w=34.0, h=15.0, walls=22.0):
-    """Gwanghwamun silhouette for the far end of the boulevard (proc, boxes only, ~1.2k tris).
-    Stone base + three arches + two tiled roofs with upturned corners + the two side walls (담장).
-    Origin = front-centre at ground; front faces -Y (camera side). Everything is muted: granite,
-    brick-red wall, slate roof, teal/ochre dancheong."""
+    """Gwanghwamun silhouette for the far end of the boulevard (proc, boxes only, ~1.4k tris).
+    월대(돌기단) + 무지개문 3개가 뚫린 석축 + 주칠 2층 문루 + 2단 팔작지붕(처마 끝 들림) + 좌우 담장.
+    Origin = front-centre at ground; the front faces -Y (camera side). Muted: granite, brick-red,
+    slate roof, teal/ochre dancheong."""
     k = w / 34.0
     g = Geo()
-    stone = M("concrete", rgb=mix(PAL["light"], PAL["shadow"], 0.30))
-    stone_d = M("concrete", rgb=mix(PAL["light"], PAL["shadow"], 0.48))
-    wallc = M("brick", rgb=mix(PAL["brick"], PAL["shadow"], 0.34))
+    stone = M("concrete", rgb=mix(PAL["light"], PAL["shadow"], 0.26))
+    stone_d = M("concrete", rgb=mix(PAL["light"], PAL["shadow"], 0.44))
+    wallc = M("brick", rgb=mix(PAL["brick"], PAL["shadow"], 0.30))
     roofm = M("matte", rgb=mix(PAL["shadow"], PAL["teal"], 0.30), rough=0.85)
-    roofd = M("matte", rgb=mix(PAL["shadow"], PAL["teal"], 0.12), rough=0.85)
-    dancheong = M("matte", rgb=mix(PAL["teal"], PAL["light"], 0.25), rough=0.7)
-    ochre = M("matte", rgb=mix(PAL["accent"], PAL["shadow"], 0.30), rough=0.75)
+    roofd = M("matte", rgb=mix(PAL["shadow"], PAL["teal"], 0.10), rough=0.85)
+    dancheong = M("matte", rgb=mix(PAL["teal"], PAL["light"], 0.22), rough=0.7)
+    ochre = M("matte", rgb=mix(PAL["accent"], PAL["shadow"], 0.28), rough=0.75)
     dark = M("glass", tone="dark", lit=0)
-    base_d, base_h = 18.0 * k, 2.6 * k              # stone platform (월대)
-    g.cbox((0, base_d / 2, base_h / 2), (w + 3.0 * k, base_d, base_h), 0.12 * k, stone_d)
-    g.cbox((0, base_d / 2, base_h + 0.35 * k), (w + 1.2 * k, base_d - 1.2 * k, 0.7 * k), 0.1 * k, stone)
-    # stone wall holding the three arches
-    bh = 5.4 * k                                    # arch wall height
-    g.cbox((0, base_d / 2 + 0.6 * k, base_h + 0.7 * k + bh / 2), (w * 0.94, base_d - 3.2 * k, bh), 0.14 * k, stone)
-    for i in (-1, 0, 1):                            # 무지개문 3개 (recessed dark arches)
-        aw = (5.4 if i == 0 else 4.4) * k
-        ah = (bh - 1.0 * k) if i == 0 else (bh - 1.8 * k)
-        ax = i * w * 0.27
-        g.box((ax, base_d / 2 - 1.05 * k, base_h + 0.7 * k + ah / 2), (aw, 0.5 * k, ah), dark)
-        g.box((ax, base_d / 2 - 1.30 * k, base_h + 0.7 * k + ah / 2), (aw + 1.1 * k, 0.3 * k, ah + 1.0 * k), stone_d)
-    # first (lower) tier: eave + wall + dancheong band
-    z1 = base_h + 0.7 * k + bh
-    g.box((0, base_d / 2, z1 + 0.30 * k), (w * 1.10, base_d + 1.4 * k, 0.6 * k), roofd)
-    g.box((0, base_d / 2, z1 + 0.72 * k), (w * 1.04, base_d - 1.0 * k, 0.32 * k), roofm)
-    t2h = 3.4 * k                                    # second-floor hall
-    g.cbox((0, base_d / 2 + 0.4 * k, z1 + 0.88 * k + t2h / 2), (w * 0.80, base_d - 6.0 * k, t2h), 0.12 * k, wallc)
-    g.box((0, base_d / 2 - 3.0 * k, z1 + 0.88 * k + t2h * 0.62), (w * 0.81, 0.22 * k, 0.7 * k), dancheong)
-    g.box((0, base_d / 2 - 3.05 * k, z1 + 0.88 * k + t2h * 0.30), (w * 0.20, 0.26 * k, 1.1 * k), ochre)   # 현판
-    # upper roof: three shrinking slabs = upturned tiled roof silhouette
-    z2 = z1 + 0.88 * k + t2h
-    for j, (sw, sd, sh) in enumerate(((1.14, 1.35, 0.55), (1.02, 0.95, 0.55), (0.72, 0.42, 0.50))):
-        g.cbox((0, base_d / 2, z2 + (0.28 + j * 0.52) * k), (w * sw, base_d * sd, sh * k), 0.08 * k,
-               roofm if j < 2 else roofd)
-    for sx in (-1, 1):                               # upturned corners (처마 곡선)
-        for sy in (-1, 1):
-            g.box((sx * w * 0.55, base_d / 2 + sy * 0.42 * base_d, z2 + 0.62 * k),
-                  (2.6 * k, 2.2 * k, 0.42 * k), roofd, rot=(0, 0, 0))
-    g.box((0, base_d / 2, z2 + 1.68 * k), (w * 0.34, base_d * 0.18, 0.42 * k), roofd)      # 용마루
-    for sx in (-1, 1):                               # 담장 (side walls)
-        g.box((sx * (w / 2 + walls / 2 + 1.0 * k), base_d / 2, 1.05 * k), (walls, 1.3 * k, 2.1 * k), stone)
-        g.box((sx * (w / 2 + walls / 2 + 1.0 * k), base_d / 2, 2.25 * k), (walls + 0.4 * k, 1.7 * k, 0.32 * k), roofd)
+    D = 15.0 * k                                    # 기단 깊이
+    base_h = 2.2 * k
+    g.cbox((0, D / 2, base_h / 2), (w + 4.0 * k, D, base_h), 0.10 * k, stone_d)
+    g.cbox((0, D / 2, base_h + 0.35 * k), (w + 1.6 * k, D - 1.4 * k, 0.7 * k), 0.08 * k, stone)
+    zf = base_h + 0.7 * k
+    bh = 6.4 * k                                    # 석축(무지개문) 높이
+    g.cbox((0, D / 2, zf + bh / 2), (w * 0.96, D - 2.6 * k, bh), 0.12 * k, stone)
+    front_y = D / 2 - (D - 2.6 * k) / 2             # 석축 앞면
+    for i in (-1, 0, 1):                            # 무지개문 3개: 앞면에 바로 붙인 어두운 반개구부
+        aw = (6.0 if i == 0 else 4.8) * k
+        ah = (bh - 0.9 * k) if i == 0 else (bh - 1.9 * k)
+        ax = i * w * 0.275
+        g.box((ax, front_y - 0.10 * k, zf + ah / 2 + 0.1 * k), (aw + 1.2 * k, 0.30 * k, ah + 0.7 * k), stone_d)
+        g.box((ax, front_y - 0.26 * k, zf + ah / 2 + 0.1 * k), (aw, 0.18 * k, ah), dark)
+    z1 = zf + bh
+    g.box((0, D / 2, z1 + 0.30 * k), (w * 1.12, D + 1.6 * k, 0.62 * k), roofd)     # 1층 처마
+    g.box((0, D / 2, z1 + 0.80 * k), (w * 1.05, D - 0.6 * k, 0.38 * k), roofm)
+    t2h = 4.0 * k                                   # 2층 문루
+    g.cbox((0, D / 2 + 0.5 * k, z1 + 0.99 * k + t2h / 2), (w * 0.78, D - 5.0 * k, t2h), 0.10 * k, wallc)
+    g.box((0, D / 2 - 2.5 * k, z1 + 0.99 * k + t2h * 0.70), (w * 0.785, 0.26 * k, 0.85 * k), dancheong)
+    g.box((0, D / 2 - 2.55 * k, z1 + 0.99 * k + t2h * 0.36), (w * 0.21, 0.30 * k, 1.3 * k), ochre)      # 현판
+    z2 = z1 + 0.99 * k + t2h
+    tiers = ((1.16, 1.30, 0.62), (1.06, 1.02, 0.62), (0.94, 0.62, 0.55), (0.62, 0.30, 0.55))
+    for j, (sw, sd, sh) in enumerate(tiers):        # 2단 지붕 = 점점 좁아지는 널판 4장
+        g.cbox((0, D / 2, z2 + (0.31 + j * 0.58) * k), (w * sw, D * sd, sh * k), 0.07 * k,
+               roofm if j < 3 else roofd)
+    for sx in (-1, 1):                              # 처마 끝 들림(코너)
+        g.box((sx * w * 0.585, D / 2, z2 + 0.52 * k), (3.0 * k, D * 1.32, 0.46 * k), roofd, rot=(0, 8.0 * sx, 0))
+    g.box((0, D / 2, z2 + 2.42 * k), (w * 0.30, D * 0.16, 0.48 * k), roofd)        # 용마루
+    for sx in (-1, 1):                              # 담장
+        g.box((sx * (w / 2 + walls / 2 + 1.2 * k), D / 2, 1.05 * k), (walls, 1.5 * k, 2.1 * k), stone)
+        g.box((sx * (w / 2 + walls / 2 + 1.2 * k), D / 2, 2.28 * k), (walls + 0.4 * k, 1.9 * k, 0.34 * k), roofd)
     ob = make_object(name, g, (x, y, z))
-    LOG.append(f"[rb] gwanghwamun w={w:.1f} h_roof≈{z2 + 1.9 * k:.1f} walls={walls:.1f}")
-    return ob, z2 + 1.9 * k
+    LOG.append(f"[rb] gwanghwamun w={w:.1f} arch {zf:.1f}..{z1:.1f} hall {z1:.1f}..{z2:.1f} roof top {z2 + 2.7 * k:.1f}")
+    return ob, z2 + 2.7 * k
 
 
 # =============================================================== ground / distance

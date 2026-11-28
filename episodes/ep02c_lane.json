@@ -113,14 +113,14 @@
   },
   "boulevard": {
    "road_half_width": 10.0,
-   "walk": 4.0,
-   "gate_y": 115.0,
+   "walk": 5.0,
+   "gate_y": 104.0,
    "far_y": 150.0,
-   "row_y": 44.0,
+   "row_y": 52.0,
    "row_dy": 11.0,
-   "gate_w": 38.0,
-   "gate_h": 18.0,
-   "gate_walls": 26.0,
+   "gate_w": 46.0,
+   "gate_h": 22.0,
+   "gate_walls": 30.0,
    "gate": true
   },
   "mist": {
@@ -190,8 +190,8 @@
    72
   ],
   "screen_y": [
-   0.52,
-   0.96
+   0.5,
+   0.9
   ],
   "screen_x": [
    0.02,
@@ -199,9 +199,10 @@
   ],
   "colors": 3,
   "look_up_ratio": 0.35,
-  "spacing": 0.62,
+  "spacing": 0.95,
   "instance": true,
-  "variants": 6
+  "variants": 6,
+  "min_dist": 9.0
  },
  "lines": [
   {

@@ -121,7 +121,7 @@ def build(K, spec):
     # ---------------------------------------------------------------- 6 props (street furniture + a few cars)
     for name, hh in (("mobiliario/poste_luz", 7.0), ("mobiliario/semaforo", 5.5), ("mobiliario/ponto_onibus", 2.6),
                      ("mobiliario/banco_praca", 0.45), ("mobiliario/lixeira", 0.9), ("mobiliario/vaso_planta", 0.9),
-                     ("vegetacao/ipe_amarelo", 7.0), ("vegetacao/araucaria", 11.0), ("veiculos/carro", 1.5),
+                     ("vegetacao/ipe_amarelo", 5.5), ("vegetacao/araucaria", 9.0), ("veiculos/carro", 1.5),
                      ("veiculos/taxi", 1.5), ("veiculos/onibus", 3.2), ("mobiliario/quiosque", 3.0)):
         A.load_glb(name + ".glb", height=hh)            # cache by file: keep the mesh in bpy.data
 
@@ -134,8 +134,8 @@ def build(K, spec):
         yy = 40 + k * 22
         prop("mobiliario/poste_luz", 7.0, -(road_hw + walk - 0.8), yy, 0)
         prop("mobiliario/poste_luz", 7.0, road_hw + walk - 0.8, yy + 11, 0)
-        prop("vegetacao/ipe_amarelo", 7.0, -(road_hw + walk - 1.6), yy + 6, 0)
-        prop("vegetacao/araucaria", 11.0, road_hw + walk - 1.8, yy + 4, 0)
+        prop("vegetacao/ipe_amarelo", 5.5, -(road_hw + walk - 1.6), yy + 6, 0)
+        prop("vegetacao/araucaria", 9.0, road_hw + walk - 1.8, yy + 4, 0)
     prop("mobiliario/semaforo", 5.5, -(road_hw - 0.6), gate_y - 14, 0)
     prop("mobiliario/ponto_onibus", 2.6, road_hw + walk - 2.2, 58, 180)
     prop("mobiliario/quiosque", 3.0, -(road_hw + walk - 2.4), 74, 90)
