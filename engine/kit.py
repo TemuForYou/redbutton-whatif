@@ -953,11 +953,14 @@ def person_geo(rgb, head_rgb, look_up=False, h=1.7):
     return g
 
 
-def crowd(rnd, name, count, cfg=None, keep_out=(), view=None, face_to=None, avoid_screen=(), z=0.15, z_fn=None):
+def crowd(rnd, name, count, cfg=None, keep_out=(), view=None, face_to=None, avoid_screen=(), z=0.15, z_fn=None,
+          instance=False):
     """count silhouettes. cfg = json 'crowd': x,y (world clamp), screen_y (feet rows, from top), colors,
     look_up_ratio, height, spacing. With `view` positions are sampled in SCREEN space and must stay outside
     `avoid_screen` rectangles (sx0, sy0, sx1, sy1), e.g. the caption box. z_fn(y) gives the ground height
-    (road vs sidewalk). Returns [objects]."""
+    (road vs sidewalk). instance=True builds cfg['variants'] (default 6) template meshes and links the rest
+    of the crowd to them, so 150-200 people cost 6 materials sets and one mesh per variant.
+    Returns [objects]."""
     zf = z_fn or (lambda y: z)
     cfg = cfg or {}
     xr, yr = cfg.get("x", (-7, 7)), cfg.get("y", (2.5, 6.5))
@@ -1009,10 +1012,35 @@ def crowd(rnd, name, count, cfg=None, keep_out=(), view=None, face_to=None, avoi
     order = list(range(len(spots)))
     rnd.shuffle(order)
     up = set(order[:n_up])
+    tmpl = None
+    if instance:
+        nv = max(1, int(cfg.get("variants", 6)))
+        tmpl = []
+        for v in range(nv):                       # one mesh per (colour, pose) variant, then share it
+            g = person_geo(cols[v % len(cols)], head_rgb, v % 2 == 1, h)
+            ob = make_object(f"{name}_tpl{v}", g)
+            tmpl.append((ob.data, g.tris, g))
+            nm = ob.name
+            bpy.data.objects.remove(ob, do_unlink=True)
+            STATS["objects"] -= 1
+            if CAPTURE is not None:
+                CAPTURE[:] = [c for c in CAPTURE if c[0] != nm]
+        LOG.append(f"[rb] crowd instanced: {nv} template meshes for {len(spots)} people")
     for i, (x, y) in enumerate(spots):
         rz = 0.0
         if face_to is not None:                   # face the event (+Y local -> towards face_to)
             rz = math.degrees(math.atan2(-(face_to[0] - x), face_to[1] - y)) + rnd.uniform(-12, 12)
+        if instance:
+            me, tris, tgeo = tmpl[i % len(tmpl)]
+            o = bpy.data.objects.new(f"{name}_{i:03d}", me)
+            o.location = (x, y, zf(y))
+            o.rotation_euler = (0.0, 0.0, math.radians(rz))
+            link(o)
+            STATS["tris"] += tris
+            if CAPTURE is not None:
+                CAPTURE.append((o.name, tgeo, (x, y, zf(y)), (0.0, 0.0, rz)))
+            out.append(o)
+            continue
         g = person_geo(cols[i % len(cols)], head_rgb, i in up, h)
         out.append(make_object(f"{name}_{i:02d}", g, (x, y, zf(y)), (0, 0, rz)))
     LAYOUT["crowd"] = spots
@@ -1209,7 +1237,11 @@ def sky_backdrop(view, cfg=None, margin=3.0, depth=110.0):
     cfg = cfg or {}
     tod = cfg.get("sky") or LOOK.get("_sky")
     top, midc, hor = (hexrgb(h) if isinstance(h, str) else tuple(h) for h in tod)
-    hw, hh = view.scale * view.aspect * margin / 2, view.scale * margin / 2
+    if view.ortho:
+        hw, hh = view.scale * view.aspect * margin / 2, view.scale * margin / 2
+    else:                                          # PERSP: the quad must cover the frustum at that depth
+        h = (view.dist + depth) * (36.0 / view.lens) * margin / 2
+        hw, hh = h * view.aspect, h
     c = view.behind(0.5, 0.5, depth)
     r, u, f = view.r, view.u, view.f
     pts = []
@@ -1270,7 +1302,8 @@ def clouds(rnd, view, count=4, cfg=None, band=(0.01, 0.07), depth_y=42.0):
         s = (depth_y - p0[1]) / view.f[1]
         p = tuple(p0[j] + s * view.f[j] for j in range(3))
         g = Geo()
-        size = rnd.uniform(1.6, 2.4) * view.scale / 28.0
+        sc = view.scale if view.ortho else view.dist * (36.0 / view.lens)
+        size = rnd.uniform(1.6, 2.4) * sc / 28.0
         for b in range(rnd.randint(3, 5)):
             g.ico((rnd.uniform(-1.6, 1.6) * size, rnd.uniform(-0.4, 0.4) * size, rnd.uniform(-0.15, 0.35) * size),
                   size * rnd.uniform(0.7, 1.05), white, sub=1, scale=(1.4, 1.0, 0.55), rot=(0, 0, rnd.uniform(0, 40)))
@@ -1456,3 +1489,102 @@ def render_settings(w, h, fps, start, end, out_dir, samples=24, bounces=4, look=
 
 def stats_line():
     return f"objects={len(bpy.data.objects)} tris={STATS['tris']} mats={len(bpy.data.materials)}"
+
+
+# =============================================================== landmark: Gwanghwamun (0단계 C안)
+def gwanghwamun(rnd, name, x, y, z=0.0, w=34.0, h=15.0, walls=22.0):
+    """Gwanghwamun silhouette for the far end of the boulevard (proc, boxes only, ~1.2k tris).
+    Stone base + three arches + two tiled roofs with upturned corners + the two side walls (담장).
+    Origin = front-centre at ground; front faces -Y (camera side). Everything is muted: granite,
+    brick-red wall, slate roof, teal/ochre dancheong."""
+    k = w / 34.0
+    g = Geo()
+    stone = M("concrete", rgb=mix(PAL["light"], PAL["shadow"], 0.30))
+    stone_d = M("concrete", rgb=mix(PAL["light"], PAL["shadow"], 0.48))
+    wallc = M("brick", rgb=mix(PAL["brick"], PAL["shadow"], 0.34))
+    roofm = M("matte", rgb=mix(PAL["shadow"], PAL["teal"], 0.30), rough=0.85)
+    roofd = M("matte", rgb=mix(PAL["shadow"], PAL["teal"], 0.12), rough=0.85)
+    dancheong = M("matte", rgb=mix(PAL["teal"], PAL["light"], 0.25), rough=0.7)
+    ochre = M("matte", rgb=mix(PAL["accent"], PAL["shadow"], 0.30), rough=0.75)
+    dark = M("glass", tone="dark", lit=0)
+    base_d, base_h = 18.0 * k, 2.6 * k              # stone platform (월대)
+    g.cbox((0, base_d / 2, base_h / 2), (w + 3.0 * k, base_d, base_h), 0.12 * k, stone_d)
+    g.cbox((0, base_d / 2, base_h + 0.35 * k), (w + 1.2 * k, base_d - 1.2 * k, 0.7 * k), 0.1 * k, stone)
+    # stone wall holding the three arches
+    bh = 5.4 * k                                    # arch wall height
+    g.cbox((0, base_d / 2 + 0.6 * k, base_h + 0.7 * k + bh / 2), (w * 0.94, base_d - 3.2 * k, bh), 0.14 * k, stone)
+    for i in (-1, 0, 1):                            # 무지개문 3개 (recessed dark arches)
+        aw = (5.4 if i == 0 else 4.4) * k
+        ah = (bh - 1.0 * k) if i == 0 else (bh - 1.8 * k)
+        ax = i * w * 0.27
+        g.box((ax, base_d / 2 - 1.05 * k, base_h + 0.7 * k + ah / 2), (aw, 0.5 * k, ah), dark)
+        g.box((ax, base_d / 2 - 1.30 * k, base_h + 0.7 * k + ah / 2), (aw + 1.1 * k, 0.3 * k, ah + 1.0 * k), stone_d)
+    # first (lower) tier: eave + wall + dancheong band
+    z1 = base_h + 0.7 * k + bh
+    g.box((0, base_d / 2, z1 + 0.30 * k), (w * 1.10, base_d + 1.4 * k, 0.6 * k), roofd)
+    g.box((0, base_d / 2, z1 + 0.72 * k), (w * 1.04, base_d - 1.0 * k, 0.32 * k), roofm)
+    t2h = 3.4 * k                                    # second-floor hall
+    g.cbox((0, base_d / 2 + 0.4 * k, z1 + 0.88 * k + t2h / 2), (w * 0.80, base_d - 6.0 * k, t2h), 0.12 * k, wallc)
+    g.box((0, base_d / 2 - 3.0 * k, z1 + 0.88 * k + t2h * 0.62), (w * 0.81, 0.22 * k, 0.7 * k), dancheong)
+    g.box((0, base_d / 2 - 3.05 * k, z1 + 0.88 * k + t2h * 0.30), (w * 0.20, 0.26 * k, 1.1 * k), ochre)   # 현판
+    # upper roof: three shrinking slabs = upturned tiled roof silhouette
+    z2 = z1 + 0.88 * k + t2h
+    for j, (sw, sd, sh) in enumerate(((1.14, 1.35, 0.55), (1.02, 0.95, 0.55), (0.72, 0.42, 0.50))):
+        g.cbox((0, base_d / 2, z2 + (0.28 + j * 0.52) * k), (w * sw, base_d * sd, sh * k), 0.08 * k,
+               roofm if j < 2 else roofd)
+    for sx in (-1, 1):                               # upturned corners (처마 곡선)
+        for sy in (-1, 1):
+            g.box((sx * w * 0.55, base_d / 2 + sy * 0.42 * base_d, z2 + 0.62 * k),
+                  (2.6 * k, 2.2 * k, 0.42 * k), roofd, rot=(0, 0, 0))
+    g.box((0, base_d / 2, z2 + 1.68 * k), (w * 0.34, base_d * 0.18, 0.42 * k), roofd)      # 용마루
+    for sx in (-1, 1):                               # 담장 (side walls)
+        g.box((sx * (w / 2 + walls / 2 + 1.0 * k), base_d / 2, 1.05 * k), (walls, 1.3 * k, 2.1 * k), stone)
+        g.box((sx * (w / 2 + walls / 2 + 1.0 * k), base_d / 2, 2.25 * k), (walls + 0.4 * k, 1.7 * k, 0.32 * k), roofd)
+    ob = make_object(name, g, (x, y, z))
+    LOG.append(f"[rb] gwanghwamun w={w:.1f} h_roof≈{z2 + 1.9 * k:.1f} walls={walls:.1f}")
+    return ob, z2 + 1.9 * k
+
+
+# =============================================================== ground / distance
+def ground_plane(name, x0, x1, y0, y1, rgb=None, z=0.0, scale=1.5):
+    """one big flat slab (far ground for a perspective cut): the set's own ground ends, so the frame
+    needs a plane that runs to the horizon."""
+    g = Geo()
+    m = M("paving", rgb=tuple(rgb or PAL["concrete"]), scale=scale)
+    g.box(((x0 + x1) / 2, (y0 + y1) / 2, z - 0.05), (x1 - x0, y1 - y0, 0.1), m)
+    return make_object(name, g)
+
+
+def mist_pass(start=60.0, depth=220.0, rgb=(222, 228, 228), strength=0.9, falloff="QUADRATIC"):
+    """World mist as a render PASS mixed in the compositor (master §4-1: a pass, not a Volume material).
+    Best effort: any API mismatch logs a warning and leaves the render untouched."""
+    try:
+        sc = bpy.context.scene
+        w = sc.world
+        w.mist_settings.start = float(start)
+        w.mist_settings.depth = float(depth)
+        w.mist_settings.falloff = falloff
+        for vl in sc.view_layers:
+            vl.use_pass_mist = True
+        sc.use_nodes = True
+        nt = sc.node_tree
+        nt.nodes.clear()
+        rl = nt.nodes.new("CompositorNodeRLayers")
+        mul = nt.nodes.new("CompositorNodeMath")
+        mul.operation = "MULTIPLY"
+        mul.inputs[1].default_value = float(strength)
+        rgbn = nt.nodes.new("CompositorNodeRGB")
+        rgbn.outputs[0].default_value = lin(rgb)
+        mixn = nt.nodes.new("CompositorNodeMixRGB")
+        mixn.blend_type = "MIX"
+        comp = nt.nodes.new("CompositorNodeComposite")
+        nt.links.new(rl.outputs["Mist"], mul.inputs[0])
+        nt.links.new(mul.outputs[0], mixn.inputs[0])
+        nt.links.new(rl.outputs["Image"], mixn.inputs[1])
+        nt.links.new(rgbn.outputs[0], mixn.inputs[2])
+        nt.links.new(mixn.outputs[0], comp.inputs[0])
+        LOG.append(f"[rb] mist pass start={start:.0f} depth={depth:.0f} strength={strength} colour={tuple(rgb)}")
+        return True
+    except Exception as e:                       # never let fog stop a cut
+        LOG.append(f"[rb] WARNING mist disabled ({type(e).__name__}: {e})")
+        return False

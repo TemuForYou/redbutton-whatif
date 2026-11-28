@@ -213,13 +213,22 @@ class View:
         return 0.5 + u / (h * self.aspect), 0.5 - v / h
 
     def ground(self, sx, sy, z=0.0):
-        """screen point -> world point on the horizontal plane at height z (ORTHO only)."""
-        u = (sx - 0.5) * self.scale * self.aspect
-        v = (0.5 - sy) * self.scale
-        # p = t + u*r + v*u_vec + s*f ; solve p.z = z
-        base = [self.t[i] + u * self.r[i] + v * self.u[i] for i in range(3)]
-        s = (z - base[2]) / self.f[2]
-        return (base[0] + s * self.f[0], base[1] + s * self.f[1], z)
+        """screen point -> world point on the horizontal plane at height z (ORTHO and PERSP)."""
+        if self.ortho:
+            u = (sx - 0.5) * self.scale * self.aspect
+            v = (0.5 - sy) * self.scale
+            # p = t + u*r + v*u_vec + s*f ; solve p.z = z
+            base = [self.t[i] + u * self.r[i] + v * self.u[i] for i in range(3)]
+            s = (z - base[2]) / self.f[2]
+            return (base[0] + s * self.f[0], base[1] + s * self.f[1], z)
+        k = 36.0 / self.lens                     # tan(half vfov) * 2 : vertical span per metre of depth
+        uu = (sx - 0.5) * k * self.aspect
+        vv = (0.5 - sy) * k
+        d = tuple(self.f[i] + uu * self.r[i] + vv * self.u[i] for i in range(3))   # ray direction (eye -> pixel)
+        if abs(d[2]) < 1e-6:
+            return (self.eye[0], self.eye[1], z)
+        t = (z - self.eye[2]) / d[2]              # eye + t*d ; t is in the k-scaled (unit-depth) space
+        return (self.eye[0] + t * d[0], self.eye[1] + t * d[1], z)
 
     def x_at(self, sx, y):
         """world x where screen column sx crosses the street line y = const (any height: u ignores z)."""
@@ -228,9 +237,19 @@ class View:
 
     def behind(self, sx, sy, depth):
         """screen point -> world point `depth` meters further along the view than the target plane."""
-        u = (sx - 0.5) * self.scale * self.aspect
-        v = (0.5 - sy) * self.scale
+        if self.ortho:
+            u = (sx - 0.5) * self.scale * self.aspect
+            v = (0.5 - sy) * self.scale
+        else:                                     # same ray, at eye distance dist+depth
+            z = self.dist + depth
+            u = (sx - 0.5) * z * (36.0 / self.lens) * self.aspect
+            v = (0.5 - sy) * z * (36.0 / self.lens)
         return tuple(self.t[i] + u * self.r[i] + v * self.u[i] + depth * self.f[i] for i in range(3))
+
+    def span(self, sx):
+        """half width (x) and half height (y) of the frame in world units at the target plane."""
+        h = self.scale if self.ortho else self.dist * (36.0 / self.lens)
+        return h * self.aspect, h
 
 
 def box_extent(view, x0, x1, y0, y1, z0, z1):
@@ -297,3 +316,73 @@ def fit_ortho(azimuth, elev, boxes, building_pct=0.62, sky_pct=0.165, anchor=(0.
     v_c = top_v - (0.5 - sky_pct) * scale
     tz = v_c / math.cos(math.radians(elev))              # move target straight up: v changes by dz*cos(e)
     return scale, (anchor[0], anchor[1], tz)
+
+
+def persp_pitch(horizon_y, lens=50.0):
+    """camera pitch in degrees (+ = looking down) that puts the horizon line at screen row `horizon_y`.
+    Exact pinhole: the frame spans tan(half vfov) each way, and Blender's 36 mm sensor sits on the
+    larger (vertical) side of a portrait frame, so tan(half vfov) = 18/lens."""
+    return math.degrees(math.atan((0.5 - horizon_y) * (36.0 / lens)))
+
+
+def row_span(view, boxes, c):
+    """screen (top, foot) rows where the fitted row crosses screen column c, in a perspective view.
+    top = highest roof point of any box covering the column; foot = front-bottom edge of that box."""
+    tops, gnds = [], []
+    for x0, x1, y0, y1, z0, z1 in boxes:
+        xs = [view.project((x, y, z1))[0] for x in (x0, x1) for y in (y0, y1)]
+        if min(xs) - 0.01 > c or max(xs) + 0.01 < c:
+            continue
+        tops.append(min(view.project((x, y, z1))[1] for x in (x0, x1) for y in (y0, y1)))
+        gnds.append(max(view.project((x, y0, z0))[1] for x in (x0, x1)))
+    if not tops:
+        return None
+    return sum(tops) / len(tops), sum(gnds) / len(gnds)
+
+
+def fit_persp(azimuth, horizon_y, boxes, anchor=(0.0, 8.0), aspect=1080 / 1920, lens=50.0, cam_z=2.2,
+              dist=None, target_sy=None, goal="top", cols=(0.1, 0.3, 0.5, 0.7, 0.9), d_range=(4.0, 400.0)):
+    """PERSP24 framing. The pitch is fixed by horizon_y (persp_pitch); the camera keeps height cam_z and
+    looks at `anchor`, so its target z follows from the distance. With target_sy the distance is solved so
+    that the fitted row's roof line (goal='top') or facade foot (goal='feet') lands on that screen row
+    (mean over `cols`). Returns (dist, target, View, info)."""
+    pitch = persp_pitch(horizon_y, lens)
+    se, ce = math.sin(math.radians(pitch)), math.cos(math.radians(pitch))
+
+    def make(d):
+        tgt = (anchor[0], anchor[1], cam_z - d * se)
+        return View(azimuth, pitch, tgt, ortho=False, lens=lens, dist=d, aspect=aspect)
+
+    def measure(d):
+        v = make(d)
+        tops, feet = [], []
+        for c in cols:
+            sp = row_span(v, boxes, c)
+            if sp:
+                tops.append(sp[0])
+                feet.append(sp[1])
+        if not tops:
+            return None
+        return sum(tops) / len(tops), sum(feet) / len(feet)
+
+    info = {"pitch": round(pitch, 3), "cam_z": cam_z}
+    if target_sy is not None:
+        lo, hi = d_range
+        idx = 0 if goal == "top" else 1
+        for _ in range(28):                       # bigger distance -> row shrinks toward the horizon (sy grows)
+            mid = (lo + hi) / 2
+            m = measure(mid)
+            if m is None:
+                lo = mid
+                continue
+            if m[idx] < target_sy:
+                lo = mid
+            else:
+                hi = mid
+        dist = (lo + hi) / 2
+    d = float(dist)
+    v = make(d)
+    m = measure(d)
+    info.update({"horizon_y": horizon_y, "target_sy": target_sy, "goal": goal,
+                 "row_top": None if not m else round(m[0], 4), "row_feet": None if not m else round(m[1], 4)})
+    return d, (anchor[0], anchor[1], cam_z - d * se), v, info

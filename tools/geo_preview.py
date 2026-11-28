@@ -12,7 +12,9 @@ import importlib
 import json
 import math
 import os
+import struct
 import sys
+import types
 from unittest.mock import MagicMock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -66,10 +68,115 @@ CAMS = {}
 
 
 def orbit_key(cam, tgt, frame, azimuth_deg, elev_deg, dist, target=None, scale=None):
-    CAMS[frame] = (azimuth_deg, elev_deg, tuple(target), scale)
+    CAMS[frame] = dict(az=azimuth_deg, el=elev_deg, tgt=tuple(target), scale=scale,
+                       lens=getattr(getattr(cam, "data", None), "lens", 50.0), dist=dist, ortho=scale is not None)
 
 
 K.orbit_key = orbit_key
+
+
+class _CamData:
+    def __init__(self, lens):
+        self.lens, self.ortho_scale, self.type = lens, None, "PERSP"
+
+
+class _Cam:
+    def __init__(self, lens):
+        self.data = _CamData(lens)
+
+
+def camera(name="cam", lens=50.0, preset="ORTHO35", ortho_scale=14.5, clip=(0.1, 200.0), target=(0, 0, 1)):
+    return _Cam(lens), MagicMock()
+
+
+K.camera = camera
+
+# ---- external CC0 GLB assets (engine/asset.py needs mathutils; give it a stub and read meshes here)
+_mu = types.ModuleType("mathutils")
+
+
+class _M:
+    def __init__(self, *a):
+        pass
+
+    @staticmethod
+    def Diagonal(v):
+        return _M()
+
+    @staticmethod
+    def Translation(v):
+        return _M()
+
+
+_mu.Matrix = _M
+sys.modules["mathutils"] = _mu
+from engine import asset as AT  # noqa: E402
+
+
+def _glb_geo(rel, height=None, footprint=None):
+    path = os.path.join(ROOT, "assets", "city", rel)
+    if not os.path.exists(path):
+        return None
+    data = open(path, "rb").read()
+    off, js, binc = 12, None, None
+    while off < len(data):
+        clen, ctype = struct.unpack_from("<II", data, off)
+        chunk = data[off + 8:off + 8 + clen]
+        if ctype == 0x4E4F534A:
+            js = json.loads(chunk.decode("utf-8"))
+        else:
+            binc = chunk
+        off += 8 + clen
+    acc, bvs = js["accessors"], js["bufferViews"]
+
+    def read(ai):
+        a = acc[ai]
+        bv = bvs[a["bufferView"]]
+        base = bv.get("byteOffset", 0) + a.get("byteOffset", 0)
+        ncomp = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[a["type"]]
+        fmt = {5126: "f", 5125: "I", 5123: "H", 5121: "B"}[a["componentType"]]
+        stride = bv.get("byteStride") or struct.calcsize("<" + fmt * ncomp)
+        return [struct.unpack_from("<" + fmt * ncomp, binc, base + i * stride) for i in range(a["count"])]
+
+    g = G.Geo()
+    for m in js.get("meshes", []):
+        for pr in m.get("primitives", []):
+            P = read(pr["attributes"]["POSITION"])
+            pts = [(x, -z, y) for x, y, z in P]                 # glTF Y-up -> Blender Z-up
+            if "indices" in pr:
+                ii = [v[0] for v in read(pr["indices"])]
+                faces = [ii[i:i + 3] for i in range(0, len(ii) - 2, 3)]
+            else:
+                faces = [[i, i + 1, i + 2] for i in range(0, len(pts) - 2, 3)]
+            mat = js.get("materials", [{}])[pr.get("material", 0)]
+            bc = mat.get("pbrMetallicRoughness", {}).get("baseColorFactor", [0.6, 0.6, 0.6, 1])
+            col = AT.nearest(AT._to_srgb(bc))[1]
+            g._add(pts, faces, K.M("matte", rgb=tuple(col), rough=0.72))
+    if not g.v:
+        return None
+    xs = [p[0] for p in g.v]
+    ys = [p[1] for p in g.v]
+    zs = [p[2] for p in g.v]
+    s = (height / (max(zs) - min(zs))) if height else 1.0
+    cx, cy, z0 = (max(xs) + min(xs)) / 2, (max(ys) + min(ys)) / 2, min(zs)
+    g.v = [((p[0] - cx) * s, (p[1] - cy) * s, (p[2] - z0) * s) for p in g.v]
+    return {"mesh": g, "tris": g.tris, "h": (max(zs) - min(zs)) * s,
+            "w": (max(xs) - min(xs)) * s, "d": (max(ys) - min(ys)) * s, "path": rel}
+
+
+def _load(rel, height=None, footprint=None, name=None):
+    return _glb_geo(rel, height, footprint)
+
+
+def _place(asset, name, x, y, z=0.0, rot_deg=0.0, scale=1.0):
+    if asset is None:
+        return None
+    K.CAPTURE.append((name, asset["mesh"], (x, y, z), (0.0, 0.0, rot_deg)))
+    K.STATS["tris"] += asset["tris"]
+    return True
+
+
+AT.load_glb, AT.place, AT.reset_cache = _load, _place, (lambda: None)
 
 ep = sys.argv[1] if len(sys.argv) > 1 else "ep00_test"
 seed = int(sys.argv[2]) if len(sys.argv) > 2 else None
@@ -100,8 +207,10 @@ SUN = np.array([math.sin(saz) * math.cos(alt), -math.cos(saz) * math.cos(alt), m
 
 def cam_at(frame):
     f = max(k for k in CAMS if k <= frame)
-    az, el, tg, sc = CAMS[f]
-    return G.View(az, el, tg, sc)
+    c = CAMS[f]
+    if c["ortho"]:
+        return G.View(c["az"], c["el"], c["tgt"], c["scale"])
+    return G.View(c["az"], c["el"], c["tgt"], 50.0, ortho=False, lens=c["lens"], dist=c["dist"])
 
 
 def pose(name, frame):
@@ -159,9 +268,13 @@ def render(frame, W):
         Vw = mesh_world(name, geo, loc, rot, frame)
         r, u = np.array(view.r), np.array(view.u)
         d = Vw - np.array(view.t)
-        sx = (0.5 + (d @ r) / (view.scale * view.aspect)) * W
-        sy = (0.5 - (d @ u) / view.scale) * H
-        dep = d @ f
+        dep = d @ f + view.dist
+        if view.ortho:
+            hh = np.full(len(dep), float(view.scale))
+        else:
+            hh = np.maximum(dep, 1e-3) * 36.0 / view.lens
+        sx = (0.5 + (d @ r) / (hh * view.aspect)) * W
+        sy = (0.5 - (d @ u) / hh) * H
         if sx.max() < 0 or sx.min() > W or sy.max() < 0 or sy.min() > H:
             continue
         for face, mi in zip(geo.f, geo.mi):
@@ -181,6 +294,8 @@ def render(frame, W):
             for t in range(1, len(face) - 1):
                 tri = (face[0], face[t], face[t + 1])
                 xs, ys, zs = sx[list(tri)], sy[list(tri)], dep[list(tri)]
+                if zs.min() <= 0.5:          # behind the camera: Blender clips, this preview drops it
+                    continue
                 x0, x1 = max(0, int(np.floor(xs.min()))), min(W - 1, int(np.ceil(xs.max())))
                 y0, y1 = max(0, int(np.floor(ys.min()))), min(H - 1, int(np.ceil(ys.max())))
                 if x1 < x0 or y1 < y0:
@@ -211,10 +326,11 @@ def render(frame, W):
 def measure(oid, names, H, W):
     """building % / band above % / pure sky % on columns 0.3, 0.5, 0.7."""
     res = []
-    is_front = np.vectorize(lambda i: i >= 0 and names[i].startswith("front_"))
+    pre = tuple(K.LAYOUT.get("blocks", {}).keys()) + ("gwanghwamun",)
+    is_front = np.vectorize(lambda i: i >= 0 and names[i].startswith(pre))
     for c in (0.3, 0.5, 0.7):
         col = oid[:, int(c * W)]
-        fr = np.nonzero([i >= 0 and names[i].startswith("front_") for i in col])[0]
+        fr = np.nonzero([i >= 0 and names[i].startswith(pre) for i in col])[0]
         anyobj = np.nonzero([i >= 0 and not names[i].startswith(("sky_", "cloud_")) for i in col])[0]
         if len(fr) == 0:
             res.append((c, None, None, None))
@@ -224,6 +340,12 @@ def measure(oid, names, H, W):
         res.append((c, bot - top, top, pure))
     return res
 
+
+if os.environ.get("RB_DEBUG"):
+    _v = cam_at(FRAMES[0])
+    for _s in K.LAYOUT.get("crowd", [])[:20]:
+        _p = _v.project((_s[0], _s[1], 0.15))
+        print(f"[test] spot ({_s[0]:.1f},{_s[1]:.1f}) -> sx {_p[0]:.2f} sy {_p[1]:.3f}")
 
 report = {"stats": stats, "frames": {}}
 caption_box = None
