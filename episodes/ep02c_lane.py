@@ -69,7 +69,7 @@ def build(K, spec):
 
     # ---------------------------------------------------------------- 3 ground: plaza + road + sidewalks
     road_y0 = bou.get("road_y0", 58.0)                  # 카메라 앞은 광장, 여기서부터 차도
-    K.ground_plane("plaza", -140, 140, -30, far_y + 260, rgb=K.PAL["light"], z=-0.02, scale=2.4)
+    K.ground_plane("plaza", -140, 140, -30, far_y + 260, rgb=K.PAL["concrete"], z=-0.02, scale=2.4)
     pave = K.M("paving", rgb=K.PAL["concrete"], scale=1.3)
     asphalt = K.M("asphalt", rgb=K.PAL["asphalt"])
     curb = K.M("concrete", rgb=K.PAL["light"])

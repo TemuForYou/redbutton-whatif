@@ -126,13 +126,13 @@
   },
   "mist": {
    "enabled": true,
-   "start": 12.0,
-   "depth": 200.0,
-   "strength": 0.8,
+   "start": 15.0,
+   "depth": 210.0,
+   "strength": 0.5,
    "rgb": [
-    230,
-    226,
-    210
+    196,
+    212,
+    218
    ]
   }
  },
@@ -200,10 +200,13 @@
   ],
   "colors": 3,
   "look_up_ratio": 0.35,
-  "spacing": 0.95,
+  "spacing": 1.05,
   "instance": true,
   "variants": 6,
-  "min_dist": 11.0
+  "dist_range": [
+   12.0,
+   58.0
+  ]
  },
  "lines": [
   {

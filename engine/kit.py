@@ -965,6 +965,12 @@ def crowd(rnd, name, count, cfg=None, keep_out=(), view=None, face_to=None, avoi
     cfg = cfg or {}
     xr, yr = cfg.get("x", (-7, 7)), cfg.get("y", (2.5, 6.5))
     syr = cfg.get("screen_y", (0.66, 0.95))
+    if view is not None and cfg.get("dist_range"):     # 화면 밴드 대신 카메라에서의 거리로 대역을 잡는다
+        d0, d1 = cfg["dist_range"]                     # (pitch 가 달라도 같은 거리에 서게)
+        hf = (-math.sin(math.radians(view.az)), math.cos(math.radians(view.az)))
+        ys = [view.project((view.eye[0] + d * hf[0], view.eye[1] + d * hf[1], z))[1] for d in (d0, d1)]
+        syr = (min(ys), max(ys))
+        LOG.append(f"[rb] crowd distance band {d0:.0f}..{d1:.0f} m -> screen y {syr[0]:.3f}..{syr[1]:.3f}")
     sxr = cfg.get("screen_x", (0.06, 0.94))
     spacing = cfg.get("spacing", 0.9)
     h = cfg.get("height", 1.7)
