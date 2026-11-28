@@ -1536,8 +1536,11 @@ def gwanghwamun(rnd, name, x, y, z=0.0, w=34.0, h=15.0, walls=22.0):
     for j, (sw, sd, sh) in enumerate(tiers):        # 2단 지붕 = 점점 좁아지는 널판 4장
         g.cbox((0, D / 2, z2 + (0.31 + j * 0.58) * k), (w * sw, D * sd, sh * k), 0.07 * k,
                roofm if j < 3 else roofd)
-    for sx in (-1, 1):                              # 처마 끝 들림(코너)
-        g.box((sx * w * 0.585, D / 2, z2 + 0.52 * k), (3.0 * k, D * 1.32, 0.46 * k), roofd, rot=(0, 8.0 * sx, 0))
+    for j, (sw, sd, sh) in enumerate(tiers[:2]):    # 처마 끝 들림: 단마다 좌우 끝을 위로 꺾은 판
+        zt = z2 + (0.31 + j * 0.58) * k
+        for sx in (-1, 1):
+            g.box((sx * w * sw * 0.52, D / 2, zt + 0.16 * k), (w * 0.16, D * sd * 1.06, sh * k * 0.75),
+                  roofd, rot=(0, 16.0 * sx, 0))
     g.box((0, D / 2, z2 + 2.42 * k), (w * 0.30, D * 0.16, 0.48 * k), roofd)        # 용마루
     for sx in (-1, 1):                              # 담장
         g.box((sx * (w / 2 + walls / 2 + 1.2 * k), D / 2, 1.05 * k), (walls, 1.5 * k, 2.1 * k), stone)

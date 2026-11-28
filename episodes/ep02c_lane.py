@@ -68,16 +68,18 @@ def build(K, spec):
                  f"{cam_y:.1f},{cam_z}) horizon_y={horizon_y} row top={info['row_top']} feet={info['row_feet']}")
 
     # ---------------------------------------------------------------- 3 ground: plaza + road + sidewalks
-    K.ground_plane("plaza", -140, 140, -30, far_y + 260, rgb=K.PAL["concrete"], z=-0.02, scale=3.0)
+    road_y0 = bou.get("road_y0", 58.0)                  # 카메라 앞은 광장, 여기서부터 차도
+    K.ground_plane("plaza", -140, 140, -30, far_y + 260, rgb=K.PAL["light"], z=-0.02, scale=2.4)
     pave = K.M("paving", rgb=K.PAL["concrete"], scale=1.3)
     asphalt = K.M("asphalt", rgb=K.PAL["asphalt"])
     curb = K.M("concrete", rgb=K.PAL["light"])
-    K.box("road", (2 * road_hw, far_y + 30, 0.08), (0.0, -30 + (far_y + 30) / 2, 0.04), asphalt)
+    rl = far_y + 30 - road_y0
+    K.box("road", (2 * road_hw, rl, 0.08), (0.0, road_y0 + rl / 2, 0.04), asphalt)
     for sx in (-1, 1):
-        K.box(f"walk{sx:+d}", (walk, far_y + 30, 0.24), (sx * (road_hw + walk / 2), -30 + (far_y + 30) / 2, 0.12), pave)
-        K.box(f"curb{sx:+d}", (0.3, far_y + 30, 0.26), (sx * road_hw, -30 + (far_y + 30) / 2, 0.13), curb)
+        K.box(f"walk{sx:+d}", (walk, rl, 0.24), (sx * (road_hw + walk / 2), road_y0 + rl / 2, 0.12), pave)
+        K.box(f"curb{sx:+d}", (0.3, rl, 0.26), (sx * road_hw, road_y0 + rl / 2, 0.13), curb)
     mark = K.M("paint", rgb=K.PAL["light"])
-    x = -20
+    x = road_y0
     while x < far_y:                                    # centre dashes
         K.box(f"dash_{int(x)}", (0.16, 3.0, 0.012), (0.0, x + 1.5, 0.09), mark)
         x += 6.0
@@ -137,11 +139,11 @@ def build(K, spec):
         prop("vegetacao/ipe_amarelo", 5.5, -(road_hw + walk - 1.6), yy + 6, 0)
         prop("vegetacao/araucaria", 9.0, road_hw + walk - 1.8, yy + 4, 0)
     prop("mobiliario/semaforo", 5.5, -(road_hw - 0.6), gate_y - 14, 0)
-    prop("mobiliario/ponto_onibus", 2.6, road_hw + walk - 2.2, 58, 180)
+    prop("mobiliario/ponto_onibus", 2.6, road_hw + walk - 2.2, 70, 180)
     prop("mobiliario/quiosque", 3.0, -(road_hw + walk - 2.4), 74, 90)
-    prop("veiculos/carro", 1.5, -5.0, 52, 0)
-    prop("veiculos/taxi", 1.5, 4.6, 66, 180)
-    prop("veiculos/onibus", 3.2, -4.0, 84, 0)
+    prop("veiculos/carro", 1.5, -5.0, 66, 0)
+    prop("veiculos/taxi", 1.5, 4.6, 78, 180)
+    prop("veiculos/onibus", 3.2, -4.0, 92, 0)
     for k in range(6):
         prop("mobiliario/banco_praca", 0.45, -(road_hw + walk - 1.2), 48 + k * 12, 90)
 

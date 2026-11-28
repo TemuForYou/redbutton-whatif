@@ -175,16 +175,16 @@
   "count": 12,
   "height": 1.7,
   "x": [
-   -40,
-   40
+   -8,
+   8
   ],
   "y": [
-   -24,
-   14
+   0.0,
+   8.0
   ],
   "screen_y": [
-   0.56,
-   0.86
+   0.44,
+   0.6
   ],
   "screen_x": [
    0.04,
@@ -192,7 +192,7 @@
   ],
   "colors": 3,
   "look_up_ratio": 0.5,
-  "spacing": 0.85,
+  "spacing": 0.9,
   "instance": false,
   "avoid_caption": false
  },

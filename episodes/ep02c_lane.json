@@ -121,17 +121,18 @@
    "gate_w": 46.0,
    "gate_h": 22.0,
    "gate_walls": 30.0,
-   "gate": true
+   "gate": true,
+   "road_y0": 58.0
   },
   "mist": {
    "enabled": true,
-   "start": 55.0,
-   "depth": 260.0,
-   "strength": 0.9,
+   "start": 12.0,
+   "depth": 200.0,
+   "strength": 0.8,
    "rgb": [
-    222,
-    228,
-    228
+    230,
+    226,
+    210
    ]
   }
  },
@@ -202,7 +203,7 @@
   "spacing": 0.95,
   "instance": true,
   "variants": 6,
-  "min_dist": 9.0
+  "min_dist": 11.0
  },
  "lines": [
   {
