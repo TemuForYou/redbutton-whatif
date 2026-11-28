@@ -59,7 +59,8 @@
   "max_rotation_degrees": 0,
   "orbit_deg": 0,
   "push_pct": 0,
-  "reveal_zoom_pct": 0
+  "reveal_zoom_pct": 0,
+  "cam_z": 3.6
  },
  "framing": {
   "building_pct": [
@@ -106,7 +107,7 @@
   ],
   "persp": {
    "horizon_y": 0.55,
-   "cam_z": 2.6,
+   "cam_z": 3.6,
    "dist": 46.0,
    "target_sy": null,
    "goal": "top"
@@ -200,12 +201,12 @@
   ],
   "colors": 3,
   "look_up_ratio": 0.35,
-  "spacing": 1.05,
+  "spacing": 1.35,
   "instance": true,
   "variants": 6,
   "dist_range": [
-   12.0,
-   58.0
+   6.0,
+   80.0
   ]
  },
  "lines": [
